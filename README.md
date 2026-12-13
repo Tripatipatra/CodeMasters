@@ -65,7 +65,7 @@ The first successful account request creates a unique index on the normalized em
 
 ## Deploy to Vercel
 
-Vercel detects the exported Express app in `server.js`. Connect this GitHub repository in the Vercel dashboard and select the `loginupdated` branch. Before deploying, add these environment variables in **Project Settings → Environment Variables**:
+Vercel detects the exported Express app in `server.js`. Connect this GitHub repository in the Vercel dashboard and use `master` after merging these deployment changes. Before deploying, add these environment variables in **Project Settings → Environment Variables**:
 
 - `GEMINI_API_KEY` — your rotated Google AI Studio key
 - `MONGODB_URI` — your MongoDB Atlas connection string
