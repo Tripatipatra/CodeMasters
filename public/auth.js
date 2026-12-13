@@ -21,6 +21,11 @@ async function submitForm() {
     let password = document.getElementById("password").value;
     let msg = document.getElementById("msg");
 
+    if (title !== "Login" && !name.trim()) {
+        msg.innerText = "Please enter your name";
+        return;
+    }
+
     if (!email || !password) {
         msg.innerText = "Please fill Email and Password";
         return;
@@ -35,23 +40,17 @@ async function submitForm() {
             body: JSON.stringify({ name, email, password })
         });
 
-        // If server route doesn't exist, show real error
-        if (!res.ok) {
+        let data = await res.json();
+
+        if (!res.ok || !data.success) {
             msg.style.color = "red";
-            msg.innerText = "Server Error: " + res.status + " - Route " + url + " not found in server.js";
+            msg.innerText = data.message || data.error || "Request failed (" + res.status + ")";
             return;
         }
 
-        let data = await res.json();
-
-        if (data.success) {
-            msg.style.color = "green";
-            msg.innerText = "Success! Going to home page...";
-            setTimeout(() => { window.location.href = "/index.html"; }, 1000);
-        } else {
-            msg.style.color = "red";
-            msg.innerText = data.message || "Login failed, try again";
-        }
+        msg.style.color = "green";
+        msg.innerText = "Success! Going to home page...";
+        setTimeout(() => { window.location.href = "/index.html"; }, 1000);
     } catch (err) {
         msg.style.color = "red";
         msg.innerText = "Cannot connect to server: " + err.message;
