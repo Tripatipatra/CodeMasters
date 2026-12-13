@@ -13,20 +13,22 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 - Odia and Hindi translation of the summary/key points
 - Browser text-to-speech narration
 - AI-generated image alt text (PNG, JPG, WEBP)
+- MongoDB-backed account storage
 - Basic security headers, API rate limit, upload validation
-- No database required for the demo; uploaded content is processed in memory and not saved by this app
+- Uploaded content is processed in memory and not saved by this app
 
 ## Requirements
 
-- Node.js 20 or newer (Node 22 recommended for current Google Gen AI SDK releases)
+- Node.js 20.19 or newer (Node 22 or newer recommended)
 - npm
 - Internet connection
 - Gemini API key from Google AI Studio
+- MongoDB Atlas database and connection string
 
-## Setup in Antigravity IDE (or another code editor)
+## Local setup
 
 1. Extract the ZIP file.
-2. Open the extracted `easyread-ai` folder in Antigravity.
+2. Open the project folder in your code editor.
 3. Open the terminal inside the project folder.
 4. Install dependencies:
 
@@ -35,13 +37,15 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
    ```
 
 5. Create your environment file:
-   - Copy `.env.example`
-   - Rename the copy to `.env`
-   - Open `.env` and replace the placeholder with your Gemini API key:
+   - Copy `.env.example` to `.env`.
+   - Set `GEMINI_API_KEY` to your Google AI Studio key.
+   - Set `MONGODB_URI` to your MongoDB Atlas connection string.
 
    ```env
-   GEMINI_API_KEY=your_real_api_key_here
-   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_API_KEY=your_api_key
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-host>/easyread_ai?retryWrites=true&w=majority
+   MONGODB_DB=easyread_ai
    PORT=5000
    ```
 
@@ -56,6 +60,19 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
    `http://localhost:5000`
 
 For development with automatic server restart, use `npm run dev`.
+
+The first successful account request creates a unique index on the normalized email field. Accounts are stored in MongoDB; the previous local `userdb.json` file is no longer used and its contents are not migrated automatically.
+
+## Deploy to Vercel
+
+Vercel detects the exported Express app in `server.js`. Connect this GitHub repository in the Vercel dashboard and use `master` after merging these deployment changes. Before deploying, add these environment variables in **Project Settings → Environment Variables**:
+
+- `GEMINI_API_KEY` — your rotated Google AI Studio key
+- `MONGODB_URI` — your MongoDB Atlas connection string
+- `MONGODB_DB` — optional; defaults to `easyread_ai`
+- `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`
+
+Add the variables to Production and Preview as appropriate, then deploy. Do not commit `.env` or paste secret values into chat. The `/api/health` route reports whether the Gemini key and database URI are configured.
 
 ## Get a Gemini API key
 
@@ -92,6 +109,8 @@ Upload a PNG, JPG or WEBP image in the Image Accessibility section and click Gen
 | Method | Route | Purpose |
 |---|---|---|
 | GET | `/api/health` | Server and API-key status |
+| POST | `/api/auth/signup` | Create an account in MongoDB |
+| POST | `/api/auth/login` | Verify an account in MongoDB |
 | POST | `/api/analyze` | Article/PDF/TXT simplification, summary, takeaways and translation |
 | POST | `/api/alt-text` | Image alt-text generation |
 
@@ -100,6 +119,7 @@ Upload a PNG, JPG or WEBP image in the Image Accessibility section and click Gen
 ```text
 easyread-ai/
 ├── public/
+│   ├── auth.js
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
@@ -112,7 +132,7 @@ easyread-ai/
 
 ## Important limitations / future improvements
 
-- This demo does not use a database or user login. Add MongoDB if document history and accounts are required.
+- Accounts are stored in MongoDB Atlas. Existing records in the old local `userdb.json` file are not migrated automatically.
 - PDF extraction works for text-based PDFs. Scanned PDFs need OCR.
 - Audio uses browser text-to-speech rather than generated MP3 files. Voice quality and language availability vary by device.
 - AI output can contain mistakes. Check important legal, medical, academic or safety information against the original source.

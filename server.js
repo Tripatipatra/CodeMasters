@@ -3,7 +3,6 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
-const fs = require("fs/promises");
 const { promisify } = require("util");
 const { randomBytes, scrypt, timingSafeEqual } = require("crypto");
 const multer = require("multer");
@@ -11,91 +10,47 @@ const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const pdfParse = require("pdf-parse");
 const { GoogleGenAI } = require("@google/genai");
+const { MongoClient } = require("mongodb");
 
 const app = express();
 const scryptAsync = promisify(scrypt);
-const users = new Map();
 
 const PORT = process.env.PORT || 5000;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_TEXT_LENGTH = 30000;
 
 const publicDir = path.join(__dirname, "public");
-const userDbPath = path.join(__dirname, "userdb.json");
-let userDbWriteQueue = Promise.resolve();
+let usersClient;
+let usersCollectionPromise;
 
-async function loadUsers() {
-  try {
-    await fs.writeFile(userDbPath, "[]\n", {
-      encoding: "utf8",
-      flag: "wx",
-      mode: 0o600
+function getUsersCollection() {
+  if (!process.env.MONGODB_URI) {
+    const error = new Error("MongoDB is not configured.");
+    error.status = 503;
+    throw error;
+  }
+
+  if (!usersCollectionPromise) {
+    usersClient = usersClient || new MongoClient(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 10000
     });
-  } catch (error) {
-    if (error.code !== "EEXIST") {
-      throw error;
-    }
+
+    usersCollectionPromise = usersClient.connect()
+      .then(() => {
+        const database = process.env.MONGODB_DB || "easyread_ai";
+        return usersClient.db(database).collection("users");
+      })
+      .then(async (collection) => {
+        await collection.createIndex({ email: 1 }, { unique: true });
+        return collection;
+      })
+      .catch((error) => {
+        usersCollectionPromise = undefined;
+        throw error;
+      });
   }
 
-  const contents = await fs.readFile(userDbPath, "utf8");
-  let records;
-
-  try {
-    records = JSON.parse(contents);
-  } catch (error) {
-    throw new Error(`userdb.json contains invalid JSON: ${error.message}`);
-  }
-
-  if (!Array.isArray(records)) {
-    throw new Error("userdb.json must contain an array of user records.");
-  }
-
-  for (const record of records) {
-    if (
-      !record ||
-      typeof record.email !== "string" ||
-      typeof record.name !== "string" ||
-      typeof record.salt !== "string" ||
-      !/^[0-9a-f]{32}$/i.test(record.salt) ||
-      typeof record.passwordHash !== "string" ||
-      !/^[0-9a-f]{128}$/i.test(record.passwordHash)
-    ) {
-      throw new Error("userdb.json contains an invalid user record.");
-    }
-
-    const email = record.email.trim().toLowerCase();
-    if (!email || users.has(email)) {
-      throw new Error("userdb.json contains an empty or duplicate email.");
-    }
-
-    users.set(email, {
-      name: record.name,
-      salt: record.salt,
-      passwordHash: Buffer.from(record.passwordHash, "hex")
-    });
-  }
-}
-
-function persistUsers() {
-  const write = userDbWriteQueue.then(async () => {
-    const records = Array.from(users, ([email, user]) => ({
-      email,
-      name: user.name,
-      salt: user.salt,
-      passwordHash: user.passwordHash.toString("hex")
-    }));
-    const temporaryPath = `${userDbPath}.tmp`;
-
-    await fs.writeFile(
-      temporaryPath,
-      `${JSON.stringify(records, null, 2)}\n`,
-      { encoding: "utf8", mode: 0o600 }
-    );
-    await fs.rename(temporaryPath, userDbPath);
-  });
-
-  userDbWriteQueue = write.catch(() => {});
-  return write;
+  return usersCollectionPromise;
 }
 
 // ========================================
@@ -184,6 +139,7 @@ app.get("/api/health", (req, res) => {
     status: "ok",
     app: "Vaniॐ",
     aiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    databaseConfigured: Boolean(process.env.MONGODB_URI),
     supportedLanguages
   });
 });
@@ -231,33 +187,26 @@ app.post("/api/auth/signup", async (req, res, next) => {
       });
     }
 
-    if (users.has(email)) {
-      return res.status(409).json({
-        success: false,
-        message: "An account with this email already exists. Please log in."
-      });
-    }
-
+    const collection = await getUsersCollection();
     const salt = randomBytes(16).toString("hex");
     const passwordHash = await scryptAsync(password, salt, 64);
 
-    if (users.has(email)) {
-      return res.status(409).json({
-        success: false,
-        message: "An account with this email already exists. Please log in."
-      });
-    }
-
-    users.set(email, {
-      name,
-      salt,
-      passwordHash
-    });
-
     try {
-      await persistUsers();
+      await collection.insertOne({
+        email,
+        name,
+        salt,
+        passwordHash: passwordHash.toString("hex"),
+        createdAt: new Date()
+      });
     } catch (error) {
-      users.delete(email);
+      if (error.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: "An account with this email already exists. Please log in."
+        });
+      }
+
       throw error;
     }
 
@@ -281,18 +230,38 @@ app.post("/api/auth/login", async (req, res, next) => {
     const password = typeof body.password === "string"
       ? body.password
       : "";
-    const user = users.get(email);
 
-    if (!user || !password || password.length > 128) {
+    if (!email || !password || password.length > 128) {
       return res.status(401).json({
         success: false,
         message: "Incorrect email or password. Sign up first if you are new."
       });
     }
 
-    const submittedHash = await scryptAsync(password, user.salt, 64);
+    const collection = await getUsersCollection();
+    const user = await collection.findOne({ email });
 
-    if (!timingSafeEqual(user.passwordHash, submittedHash)) {
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Incorrect email or password. Sign up first if you are new."
+      });
+    }
+
+    if (
+      typeof user.name !== "string" ||
+      typeof user.salt !== "string" ||
+      !/^[0-9a-f]{32}$/i.test(user.salt) ||
+      typeof user.passwordHash !== "string" ||
+      !/^[0-9a-f]{128}$/i.test(user.passwordHash)
+    ) {
+      throw new Error("MongoDB contains an invalid user record.");
+    }
+
+    const submittedHash = await scryptAsync(password, user.salt, 64);
+    const storedHash = Buffer.from(user.passwordHash, "hex");
+
+    if (!timingSafeEqual(storedHash, submittedHash)) {
       return res.status(401).json({
         success: false,
         message: "Incorrect email or password. Sign up first if you are new."
@@ -561,21 +530,14 @@ app.use((err, req, res, next) => {
 });
 
 // ========================================
-// START SERVER
+// START SERVER LOCALLY
 // ========================================
 
-loadUsers()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(
-        `Vaniॐ is running at http://localhost:${PORT}`
-      );
-
-      console.log(`AI model: ${MODEL}`);
-      console.log(`User database: ${userDbPath}`);
-    });
-  })
-  .catch((error) => {
-    console.error("Could not load user database:", error);
-    process.exitCode = 1;
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Vaniॐ is running at http://localhost:${PORT}`);
+    console.log(`AI model: ${MODEL}`);
   });
+}
+
+module.exports = app;
