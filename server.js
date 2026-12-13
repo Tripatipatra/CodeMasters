@@ -1,7 +1,11 @@
+
 require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
+const fs = require("fs/promises");
+const { promisify } = require("util");
+const { randomBytes, scrypt, timingSafeEqual } = require("crypto");
 const multer = require("multer");
 const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
@@ -9,12 +13,90 @@ const pdfParse = require("pdf-parse");
 const { GoogleGenAI } = require("@google/genai");
 
 const app = express();
+const scryptAsync = promisify(scrypt);
+const users = new Map();
 
 const PORT = process.env.PORT || 5000;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_TEXT_LENGTH = 30000;
 
 const publicDir = path.join(__dirname, "public");
+const userDbPath = path.join(__dirname, "userdb.json");
+let userDbWriteQueue = Promise.resolve();
+
+async function loadUsers() {
+  try {
+    await fs.writeFile(userDbPath, "[]\n", {
+      encoding: "utf8",
+      flag: "wx",
+      mode: 0o600
+    });
+  } catch (error) {
+    if (error.code !== "EEXIST") {
+      throw error;
+    }
+  }
+
+  const contents = await fs.readFile(userDbPath, "utf8");
+  let records;
+
+  try {
+    records = JSON.parse(contents);
+  } catch (error) {
+    throw new Error(`userdb.json contains invalid JSON: ${error.message}`);
+  }
+
+  if (!Array.isArray(records)) {
+    throw new Error("userdb.json must contain an array of user records.");
+  }
+
+  for (const record of records) {
+    if (
+      !record ||
+      typeof record.email !== "string" ||
+      typeof record.name !== "string" ||
+      typeof record.salt !== "string" ||
+      !/^[0-9a-f]{32}$/i.test(record.salt) ||
+      typeof record.passwordHash !== "string" ||
+      !/^[0-9a-f]{128}$/i.test(record.passwordHash)
+    ) {
+      throw new Error("userdb.json contains an invalid user record.");
+    }
+
+    const email = record.email.trim().toLowerCase();
+    if (!email || users.has(email)) {
+      throw new Error("userdb.json contains an empty or duplicate email.");
+    }
+
+    users.set(email, {
+      name: record.name,
+      salt: record.salt,
+      passwordHash: Buffer.from(record.passwordHash, "hex")
+    });
+  }
+}
+
+function persistUsers() {
+  const write = userDbWriteQueue.then(async () => {
+    const records = Array.from(users, ([email, user]) => ({
+      email,
+      name: user.name,
+      salt: user.salt,
+      passwordHash: user.passwordHash.toString("hex")
+    }));
+    const temporaryPath = `${userDbPath}.tmp`;
+
+    await fs.writeFile(
+      temporaryPath,
+      `${JSON.stringify(records, null, 2)}\n`,
+      { encoding: "utf8", mode: 0o600 }
+    );
+    await fs.rename(temporaryPath, userDbPath);
+  });
+
+  userDbWriteQueue = write.catch(() => {});
+  return write;
+}
 
 // ========================================
 // MIDDLEWARE
@@ -107,6 +189,126 @@ app.get("/api/health", (req, res) => {
 });
 
 // ========================================
+// AUTHENTICATION
+// ========================================
+
+app.post("/api/auth/signup", async (req, res, next) => {
+  try {
+    const body = req.body && typeof req.body === "object"
+      ? req.body
+      : {};
+    const name = typeof body.name === "string"
+      ? body.name.trim()
+      : "";
+    const email = typeof body.email === "string"
+      ? body.email.trim().toLowerCase()
+      : "";
+    const password = typeof body.password === "string"
+      ? body.password
+      : "";
+
+    if (!name || name.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter your name (up to 100 characters)."
+      });
+    }
+
+    if (
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid email address."
+      });
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be between 8 and 128 characters."
+      });
+    }
+
+    if (users.has(email)) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists. Please log in."
+      });
+    }
+
+    const salt = randomBytes(16).toString("hex");
+    const passwordHash = await scryptAsync(password, salt, 64);
+
+    if (users.has(email)) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists. Please log in."
+      });
+    }
+
+    users.set(email, {
+      name,
+      salt,
+      passwordHash
+    });
+
+    try {
+      await persistUsers();
+    } catch (error) {
+      users.delete(email);
+      throw error;
+    }
+
+    res.status(201).json({
+      success: true,
+      message: "Signup successful."
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/login", async (req, res, next) => {
+  try {
+    const body = req.body && typeof req.body === "object"
+      ? req.body
+      : {};
+    const email = typeof body.email === "string"
+      ? body.email.trim().toLowerCase()
+      : "";
+    const password = typeof body.password === "string"
+      ? body.password
+      : "";
+    const user = users.get(email);
+
+    if (!user || !password || password.length > 128) {
+      return res.status(401).json({
+        success: false,
+        message: "Incorrect email or password. Sign up first if you are new."
+      });
+    }
+
+    const submittedHash = await scryptAsync(password, user.salt, 64);
+
+    if (!timingSafeEqual(user.passwordHash, submittedHash)) {
+      return res.status(401).json({
+        success: false,
+        message: "Incorrect email or password. Sign up first if you are new."
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Welcome back, ${user.name}.`
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ========================================
 // FILE UPLOAD CONFIGURATION
 // ========================================
 
@@ -161,6 +363,7 @@ app.post(
         ? req.body.language
         : "none";
 
+      // Read uploaded files
       if (req.file) {
         if (req.file.mimetype === "application/pdf") {
           const parsed = await pdfParse(req.file.buffer);
@@ -188,23 +391,34 @@ app.post(
 
       const prompt = `
 You are Vaniॐ, an AI accessibility reading assistant.
+
 Simplify the source accurately at the ${readingLevel} reading level.
+
 Do not invent facts.
 Preserve important names, dates and numbers.
+
 Create:
 - A short title
 - Simplified text
 - A 2-3 sentence summary
 - 3-5 key takeaways
+
 ${translationInstruction}
+
 Return valid JSON only:
+
 {
   "title": "Short title",
   "simplifiedText": "Simplified content",
   "summary": "Short summary",
-  "keyTakeaways": ["Point 1", "Point 2", "Point 3"],
+  "keyTakeaways": [
+    "Point 1",
+    "Point 2",
+    "Point 3"
+  ],
   "translation": "Translated summary and key takeaways"
 }
+
 SOURCE CONTENT:
 ${articleText}
 `;
@@ -214,7 +428,9 @@ ${articleText}
       const response = await ai.models.generateContent({
         model: MODEL,
         contents: prompt,
-        config: { temperature: 0.3 }
+        config: {
+          temperature: 0.3
+        }
       });
 
       const result = parseJsonFromModel(response.text || "");
@@ -224,12 +440,18 @@ ${articleText}
       }
 
       res.json({
-        title: String(result.title || "Your Easy Read").slice(0, 180),
+        title: String(
+          result.title || "Your Easy Read"
+        ).slice(0, 180),
+
         simplifiedText: String(result.simplifiedText),
+
         summary: String(result.summary),
+
         keyTakeaways: Array.isArray(result.keyTakeaways)
           ? result.keyTakeaways.map(String).slice(0, 8)
           : [],
+
         translation: String(result.translation || "")
       });
 
@@ -274,7 +496,9 @@ Describe important visible content neutrally.
 Do not guess identities or invisible details.
 Return only the alt-text sentence.`
         ],
-        config: { temperature: 0.2 }
+        config: {
+          temperature: 0.2
+        }
       });
 
       res.json({
@@ -288,57 +512,19 @@ Return only the alt-text sentence.`
 );
 
 // ========================================
-// MAIN ROUTES - LOGIN FIRST
+// MAIN ROUTES
 // ========================================
 
-// When user opens http://localhost:5000/ -> Show LOGIN first
 app.get("/", (req, res) => {
   res.sendFile(
     path.join(publicDir, "login.html")
   );
 });
 
-// After login success, auth.js goes to /index.html -> Show Dashboard
 app.get("/index.html", (req, res) => {
   res.sendFile(
     path.join(publicDir, "index.html")
   );
-});
-
-// Also allow direct login page
-app.get("/login.html", (req, res) => {
-  res.sendFile(
-    path.join(publicDir, "login.html")
-  );
-});
-
-// ========================================
-// AUTH ROUTES - MUST BE BEFORE 404 HANDLER
-// ========================================
-
-let users = [];
-
-app.post('/api/auth/signup', (req, res) => {
-  const { name, email, password } = req.body;
-  if (!email || !password) {
-    return res.json({ success: false, message: "Fill all fields" });
-  }
-  if (users.find(u => u.email === email)) {
-    return res.json({ success: false, message: "User already exists, please Login" });
-  }
-  users.push({ name, email, password });
-  console.log("New user signed up:", email);
-  res.json({ success: true, message: "Signup success" });
-});
-
-app.post('/api/auth/login', (req, res) => {
-  const { email, password } = req.body;
-  let user = users.find(u => u.email === email && u.password === password);
-  if (user) {
-    res.json({ success: true, message: "Login success" });
-  } else {
-    res.json({ success: false, message: "Wrong email or password. Signup first." });
-  }
 });
 
 // ========================================
@@ -378,9 +564,18 @@ app.use((err, req, res, next) => {
 // START SERVER
 // ========================================
 
-app.listen(PORT, () => {
-  console.log(
-    `Vaniॐ is running at http://localhost:${PORT}`
-  );
-  console.log(`AI model: ${MODEL}`);
-});
+loadUsers()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(
+        `Vaniॐ is running at http://localhost:${PORT}`
+      );
+
+      console.log(`AI model: ${MODEL}`);
+      console.log(`User database: ${userDbPath}`);
+    });
+  })
+  .catch((error) => {
+    console.error("Could not load user database:", error);
+    process.exitCode = 1;
+  });
