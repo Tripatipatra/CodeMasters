@@ -13,7 +13,7 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 - Odia and Hindi translation of the summary/key points
 - Browser text-to-speech narration
 - AI-generated image alt text (PNG, JPG, WEBP)
-- MongoDB-backed account storage
+- JSON-file account storage for learning and local development
 - Basic security headers, API rate limit, upload validation
 - Uploaded content is processed in memory and not saved by this app
 
@@ -23,7 +23,6 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 - npm
 - Internet connection
 - Gemini API key from Google AI Studio
-- MongoDB Atlas database and connection string
 
 ## Local setup
 
@@ -39,13 +38,10 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 5. Create your environment file:
    - Copy `.env.example` to `.env`.
    - Set `GEMINI_API_KEY` to your Google AI Studio key.
-   - Set `MONGODB_URI` to your MongoDB Atlas connection string.
 
    ```env
    GEMINI_API_KEY=your_api_key
    GEMINI_MODEL=gemini-3.5-flash-lite
-   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-host>/easyread_ai?retryWrites=true&w=majority
-   MONGODB_DB=easyread_ai
    PORT=5000
    ```
 
@@ -61,25 +57,20 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 
 For development with automatic server restart, use `npm run dev`.
 
-The first successful account request creates a unique index on the normalized email field. Accounts are stored in MongoDB; the previous local `userdb.json` file is no longer used and its contents are not migrated automatically.
+Local accounts are stored in the ignored `userdb.local.json` file. The legacy `userdb.json` file is not read or migrated.
 
 ## Deploy to Vercel
 
-Vercel detects the exported Express app in `server.js`. Connect this GitHub repository in the Vercel dashboard and use `master` after merging these deployment changes. Before deploying, add these environment variables in **Project Settings → Environment Variables**:
+Vercel detects the exported Express app in `server.js`. Add `GEMINI_API_KEY` in **Project Settings → Environment Variables** for AI features. Vercel uses a temporary JSON file under `/tmp` for accounts.
 
-- `GEMINI_API_KEY` — your rotated Google AI Studio key
-- `MONGODB_URI` — your MongoDB Atlas connection string
-- `MONGODB_DB` — optional; defaults to `easyread_ai`
-- `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`
-
-Add the variables to Production and Preview as appropriate, then deploy. Do not commit `.env` or paste secret values into chat. The `/api/health` route reports whether the Gemini key and database URI are configured.
+This filesystem is temporary and isolated to serverless instances. Accounts can disappear after a cold start or redeploy, and signups on different instances may not see each other. This mode is for learning demos only; do not use real accounts or rely on it for persistent user data. Do not commit `.env` or paste secret values into chat. The `/api/health` route reports the AI-key status and account-storage mode.
 
 ## Get a Gemini API key
 
 1. Visit [Google AI Studio](https://aistudio.google.com/app/apikey).
 2. Sign in with your Google account.
 3. Create an API key.
-4. Copy it into `.env` as `GEMINI_API_KEY`.
+4. Copy it into `.env` locally, or into Vercel's `GEMINI_API_KEY` environment variable for a deployment.
 5. Restart the server after editing `.env`.
 
 API availability, model names, quotas and charges depend on Google's current account and region settings. If the configured model is unavailable to your key, change `GEMINI_MODEL` in `.env` to a model currently available in your AI Studio account.
@@ -109,8 +100,8 @@ Upload a PNG, JPG or WEBP image in the Image Accessibility section and click Gen
 | Method | Route | Purpose |
 |---|---|---|
 | GET | `/api/health` | Server and API-key status |
-| POST | `/api/auth/signup` | Create an account in MongoDB |
-| POST | `/api/auth/login` | Verify an account in MongoDB |
+| POST | `/api/auth/signup` | Create an account in the JSON file |
+| POST | `/api/auth/login` | Verify an account from the JSON file |
 | POST | `/api/analyze` | Article/PDF/TXT simplification, summary, takeaways and translation |
 | POST | `/api/alt-text` | Image alt-text generation |
 
@@ -127,12 +118,13 @@ easyread-ai/
 ├── .gitignore
 ├── package.json
 ├── server.js
+├── userdb.local.json (generated locally, ignored by Git)
 └── README.md
 ```
 
 ## Important limitations / future improvements
 
-- Accounts are stored in MongoDB Atlas. Existing records in the old local `userdb.json` file are not migrated automatically.
+- Local accounts persist in `userdb.local.json`; Vercel account data is temporary and not shared across instances. Existing records in `userdb.json` are not migrated automatically.
 - PDF extraction works for text-based PDFs. Scanned PDFs need OCR.
 - Audio uses browser text-to-speech rather than generated MP3 files. Voice quality and language availability vary by device.
 - AI output can contain mistakes. Check important legal, medical, academic or safety information against the original source.
