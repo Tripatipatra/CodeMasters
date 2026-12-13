@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Vaniॐ - AI-powered accessibility and regional-language reader.">
+  <title>Vaniॐ | Smart Accessibility Reader</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div class="app-shell">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <a href="#" class="brand">
+        <span class="brand-mark">ॐ</span>
+        <span>Vani<span class="brand-ai">ॐ</span></span>
+      </a>
+      <p class="sidebar-caption">ACCESSIBILITY STUDIO</p>
+
+      <nav class="side-nav" aria-label="Main navigation">
+        <a href="#dashboard" class="nav-link active">▦ <span>Dashboard</span></a>
+        <a href="#reader" class="nav-link">◉ <span>Reading Support</span></a>
+        <a href="#library" class="nav-link">▤ <span>Reading Library</span></a>
+        <a href="#resultsSection" class="nav-link">✦ <span>AI Results</span></a>
+        <a href="#image-accessibility" class="nav-link">▧ <span>Image Accessibility</span></a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="sidebar-status">
+          <span class="status-dot"></span>
+          AI Assistant Ready
+        </div>
+        <div class="profile">
+          <div class="profile-avatar">V</div>
+          <div>
+            <strong>Vaniॐ Reader</strong>
+            <small>Accessible learning</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-area" id="dashboard">
+
+      <!-- TOP NAVIGATION -->
+      <header class="topbar">
+        <div class="mobile-brand">
+          <span class="brand-mark">ॐ</span>
+          <strong>Vaniॐ</strong>
+        </div>
+
+        <div class="top-search">
+          <span>⌕</span>
+          <input type="search" id="pageSearch" placeholder="Search your reading workspace..."
+            aria-label="Search workspace">
+        </div>
+
+        <div class="top-actions">
+          <span class="ai-badge">✦ AI Powered</span>
+          <span class="top-avatar">V</span>
+        </div>
+      </header>
+
+      <!-- DASHBOARD HERO -->
+      <section class="dashboard-hero">
+        <div>
+          <p class="eyebrow"><span></span> YOUR PERSONAL READING SPACE</p>
+          <h1>Reading & <span>Processing Support</span></h1>
+          <p class="hero-copy">
+            Make information easier to understand. Read, listen and explore
+            content in a way that works best for you.
+          </p>
+        </div>
+
+        <div class="hero-orb" aria-hidden="true">
+          <div class="orb-ring"></div>
+          <div class="orb-core">ॐ</div>
+        </div>
+      </section>
+
+      <!-- ACCESSIBILITY QUICK CONTROLS -->
+      <section class="accessibility-strip" aria-label="Accessibility controls">
+        <button class="access-chip" id="dyslexiaToggle" type="button"><span class="chip-dot"></span> Dyslexia
+          Friendly</button>
+        <button class="access-chip" id="contrastToggle" type="button"><span class="chip-dot"></span> High
+          Contrast</button>
+        <button class="access-chip" id="largeTextToggle" type="button"><span class="chip-dot"></span> Large
+          Text</button>
+        <button class="access-chip" id="colorblindToggle" type="button"><span class="chip-dot"></span> Colorblind
+          Friendly</button>
+      </section>
+
+      <!-- READING WORKSPACE -->
+      <section class="workspace" id="reader">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">01 / READING WORKSPACE</p>
+            <h2>Make reading comfortable</h2>
+          </div>
+          <span class="live-label">● PERSONALIZED READING</span>
+        </div>
+
+        <div class="reader-layout">
+
+          <!-- LEFT INPUT COLUMN -->
+          <div class="left-column">
+
+            <section class="panel input-panel">
+              <div class="panel-heading">
+                <div class="icon-box purple">✎</div>
+                <div>
+                  <h3>Bring your content</h3>
+                  <p>Paste text or upload a document.</p>
+                </div>
+              </div>
+
+              <label class="field-label" for="articleText">YOUR ARTICLE</label>
+              <textarea id="articleText" maxlength="30000"
+                placeholder="Paste your article, notes or document text here..."></textarea>
+
+              <div class="textarea-footer">
+                <span>Ready for AI processing</span>
+                <span id="charCount">0 / 30,000</span>
+              </div>
+
+              <!-- VOICE INPUT -->
+              <div class="voice-input-box">
+                <div class="mini-heading">
+                  <span>🎙</span>
+                  <div>
+                    <h3>Voice input</h3>
+                    <p>Speak instead of typing.</p>
+                  </div>
+                </div>
+
+                <label class="field-label" for="voiceLanguage">SPEECH LANGUAGE</label>
+                <select id="voiceLanguage" class="select-field">
+                  <option value="en-IN">English</option>
+                  <option value="hi-IN">Hindi</option>
+                  <option value="or-IN">Odia</option>
+                  <option value="pa-IN">Punjabi</option>
+                  <option value="ur-IN">Urdu</option>
+                </select>
+
+                <div class="button-row">
+                  <button class="secondary-btn" id="voiceInputBtn" type="button">🎙 Start speaking</button>
+                  <button class="secondary-btn" id="stopVoiceBtn" type="button" disabled>■ Stop</button>
+                </div>
+                <p id="voiceStatus" role="status">Microphone is ready.</p>
+              </div>
+
+              <div class="or-divider">OR UPLOAD DOCUMENT</div>
+
+              <label class="upload-zone" for="documentFile">
+                <span class="upload-icon">↑</span>
+                <span>
+                  <strong>Upload PDF or TXT</strong>
+                  <small>Maximum file size: 8 MB</small>
+                </span>
+                <span class="browse">Browse</span>
+              </label>
+              <input id="documentFile" type="file" accept=".pdf,.txt,application/pdf,text/plain" hidden>
+              <p class="file-name" id="fileName">No file selected</p>
+            </section>
+
+            <!-- READING PREFERENCES -->
+            <section class="panel settings-panel">
+              <div class="panel-heading">
+                <div class="icon-box mint">⚙</div>
+                <div>
+                  <h3>Reading preferences</h3>
+                  <p>Choose your preferred experience.</p>
+                </div>
+              </div>
+
+              <label class="field-label" for="readingLevel">READING LEVEL</label>
+              <select id="readingLevel" class="select-field">
+                <option value="beginner">Beginner — Simple words</option>
+                <option value="intermediate">Intermediate — Clear and detailed</option>
+                <option value="advanced">Advanced — Formal and detailed</option>
+              </select>
+
+              <label class="field-label" for="language">REGIONAL LANGUAGE</label>
+              <select id="language" class="select-field">
+                <option value="none">English (Default)</option>
+                <option value="Hindi">हिन्दी (Hindi)</option>
+                <option value="Odia">ଓଡ଼ିଆ (Odia)</option>
+                <option value="Sanskrit">संस्कृतम् (Sanskrit)</option>
+                <option value="Punjabi">ਪੰਜਾਬੀ (Punjabi)</option>
+                <option value="Urdu">اردو (Urdu)</option>
+              </select>
+
+              <div class="insight-card">
+                <span>✦</span>
+                <div>
+                  <strong>AI Reading Insight</strong>
+                  <p>Transform complex information into clear and accessible content.</p>
+                </div>
+              </div>
+
+              <div class="privacy-note">
+                <span>◇</span>
+                <p>Your content is processed to generate results. This demo does not save documents to a database.</p>
+              </div>
+
+              <button class="primary-btn" id="analyzeBtn" type="button">
+                ✦ Analyze with AI <span class="btn-arrow">→</span>
+              </button>
+              <p class="error-message" id="mainError" role="alert"></p>
+            </section>
+          </div>
+
+          <!-- RIGHT READER COLUMN -->
+          <div class="right-column">
+            <section class="panel reader-panel">
+              <div class="reader-panel-heading">
+                <div>
+                  <p class="section-kicker">LIVE READING PREVIEW</p>
+                  <h3>Reader View</h3>
+                </div>
+                <span class="reader-indicator">● READY</span>
+              </div>
+
+              <div class="reader-content" id="readerPreview">
+                <h3>Welcome to Vaniॐ</h3>
+                <p>Your smart accessibility reader is ready. Paste your content or upload a document to begin.</p>
+                <p>Use reading preferences to make your experience more comfortable. Vaniॐ helps simplify information
+                  and makes reading more accessible.</p>
+                <div class="preview-tip">
+                  <span>✦</span>
+                  <p>Your personalized reading output will appear here after AI analysis.</p>
+                </div>
+              </div>
+
+              <div class="reader-toolbar">
+                <span>Accessible reading experience</span>
+                <button class="secondary-btn" id="previewListenBtn" type="button">▶ Read aloud</button>
+              </div>
+            </section>
+
+            <!-- AI COMPANION -->
+            <section class="panel assistant-panel" id="library">
+              <div class="assistant-heading">
+                <div class="assistant-avatar">✦</div>
+                <div>
+                  <h3>AI Reading Companion</h3>
+                  <p><span class="status-dot"></span> Ready to help you</p>
+                </div>
+              </div>
+              <div class="assistant-message">
+                Hello! I'm your Vaniॐ reading companion. I can help make complex content easier to understand. Start by
+                adding your article in the reading workspace.
+              </div>
+              <div class="assistant-suggestions">
+                <span>Try these features</span>
+                <p>✦ Simplify difficult text</p>
+                <p>文 Translate key information</p>
+                <p>◖ Listen to your content</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI RESULTS -->
+      <section class="results-section hidden" id="resultsSection">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">02 / PERSONALIZED AI OUTPUT</p>
+            <h2 id="resultTitle">Your content, made clearer</h2>
+            <p class="section-description">Explore simplified content, summaries and important insights.</p>
+          </div>
+          <span class="live-label">✦ AI GENERATED</span>
+        </div>
+
+        <div class="result-grid">
+          <article class="panel result-card main-result">
+            <div class="result-card-head">
+              <div>
+                <span class="result-label">SIMPLIFIED CONTENT</span>
+                <h3>Easy to understand</h3>
+              </div>
+              <span class="result-symbol">Aa</span>
+            </div>
+
+            <p id="simplifiedText" class="result-text"></p>
+
+            <div class="audio-controls">
+              <button class="secondary-btn" id="listenBtn" type="button">▶ Listen</button>
+              <button class="secondary-btn" id="pauseBtn" type="button">Ⅱ Pause</button>
+              <button class="secondary-btn" id="stopBtn" type="button">■ Stop</button>
+            </div>
+            <p class="audio-hint" id="audioHint">Listen using your browser's text-to-speech voice.</p>
+          </article>
+
+          <article class="panel result-card">
+            <div class="result-card-head">
+              <div>
+                <span class="result-label">QUICK SUMMARY</span>
+                <h3>In a nutshell</h3>
+              </div>
+              <span class="result-symbol">✦</span>
+            </div>
+
+            <p id="summaryText" class="result-text"></p>
+
+            <div class="takeaways">
+              <span class="result-label">KEY TAKEAWAYS</span>
+              <ul id="takeawaysList"></ul>
+            </div>
+          </article>
+        </div>
+
+        <!-- UPDATED TRANSLATION AUDIO BOX -->
+        <article class="panel translation-card">
+          <div class="result-card-head">
+            <div>
+              <span class="result-label">LANGUAGE ACCESS</span>
+              <h3 id="translationHeading">Regional Translation</h3>
+            </div>
+            <span class="result-symbol">文</span>
+          </div>
+
+          <p id="translationText" class="result-text">
+            Your translated content will appear here.
+          </p>
+
+          <div class="audio-controls">
+            <button class="secondary-btn" id="listenTranslationBtn" type="button">
+              ▶ Play Translation
+            </button>
+
+            <button class="secondary-btn" id="pauseTranslationBtn" type="button">
+              Ⅱ Pause
+            </button>
+
+            <button class="secondary-btn" id="stopTranslationBtn" type="button">
+              ■ Stop
+            </button>
+          </div>
+
+          <p id="translationAudioStatus" class="audio-hint" role="status">
+            Select a language and generate your translation to listen.
+          </p>
+        </article>
+      </section>
+
+      <!-- IMAGE ACCESSIBILITY -->
+      <section class="alt-section" id="image-accessibility">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">03 / VISUAL ACCESSIBILITY</p>
+            <h2>Give every image a voice</h2>
+            <p class="section-description">Create meaningful image descriptions for screen-reader users.</p>
+          </div>
+        </div>
+
+        <div class="panel alt-panel">
+          <div class="panel-heading">
+            <div class="icon-box peach">▧</div>
+            <div>
+              <h3>AI image description</h3>
+              <p>Upload an image and generate helpful alternative text.</p>
+            </div>
+          </div>
+
+          <div class="alt-controls">
+            <label class="upload-zone" for="imageFile">
+              <span class="upload-icon">↑</span>
+              <span>
+                <strong>Choose an image</strong>
+                <small>PNG, JPG or WEBP · Up to 8 MB</small>
+              </span>
+              <span class="browse">Browse</span>
+            </label>
+            <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+
+            <button class="primary-btn alt-btn" id="altBtn" type="button">✦ Generate alt text →</button>
+          </div>
+
+          <p class="file-name" id="imageName">No image selected</p>
+          <p class="error-message" id="altError" role="alert"></p>
+
+          <div class="alt-output hidden" id="altOutput">
+            <span class="result-label">GENERATED IMAGE DESCRIPTION</span>
+            <p id="altText"></p>
+            <button class="secondary-btn" id="copyAltBtn" type="button">Copy description</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FOOTER -->
+      <footer>
+        <div class="footer-brand">
+          <span class="brand-mark">ॐ</span>
+          <strong>Vaniॐ</strong>
+        </div>
+        <p>Technology for everyone. Information without barriers.</p>
+        <span>AI ACCESSIBILITY · CAPSTONE PROJECT</span>
+      </footer>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+
+</html>
