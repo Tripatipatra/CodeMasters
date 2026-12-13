@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Vaani - Login</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #7c3aed;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .box {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            width: 320px;
+            text-align: center;
+        }
+
+        input {
+            width: 90%;
+            padding: 10px;
+            margin: 8px 0;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            width: 95%;
+            padding: 10px;
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        a {
+            cursor: pointer;
+            color: #7c3aed;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="box">
+        <h2>🎙️ Vaani</h2>
+        <h3 id="title">Login</h3>
+        <input id="name" placeholder="Full Name" style="display:none">
+        <input id="email" type="email" placeholder="Email">
+        <input id="password" type="password" placeholder="Password">
+        <button onclick="submitForm()">Login</button>
+        <p><a onclick="toggleForm()">Don't have account? Signup</a></p>
+        <p id="msg" style="color:red"></p>
+    </div>
+    <script src="auth.js"></script>
+</body>
+
+</html>
