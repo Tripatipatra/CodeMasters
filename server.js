@@ -18,6 +18,7 @@ const scryptAsync = promisify(scrypt);
 
 const PORT = process.env.PORT || 5000;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
 const MAX_TEXT_LENGTH = 30000;
 
 const publicDir = path.join(__dirname, "public");
@@ -102,11 +103,74 @@ const supportedLanguages = [
   "Urdu"
 ];
 
+const speechLanguages = {
+  "en-IN": "English",
+  "hi-IN": "Hindi",
+  "or-IN": "Odia",
+  "sa-IN": "Sanskrit",
+  "pa-IN": "Punjabi",
+  "ur-IN": "Urdu",
+  "ur-PK": "Urdu"
+};
+
+function hasGeminiApiKey() {
+  const apiKey = typeof process.env.GEMINI_API_KEY === "string"
+    ? process.env.GEMINI_API_KEY.trim()
+    : "";
+  return Boolean(
+    apiKey &&
+    !apiKey.includes("PASTE_") &&
+    !["your_api_key", "your_api_key_here"].includes(apiKey.toLowerCase())
+  );
+}
+
+function splitSpeechText(text, maxLength = 4000) {
+  const chunks = [];
+  let remaining = text;
+
+  while (remaining.length > maxLength) {
+    let splitAt = remaining.lastIndexOf(" ", maxLength);
+    if (splitAt < maxLength * 0.65) {
+      splitAt = remaining.indexOf(" ", maxLength);
+    }
+    if (splitAt < 0) {
+      splitAt = maxLength;
+    }
+
+    chunks.push(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+  if (remaining) {
+    chunks.push(remaining);
+  }
+
+  return chunks;
+}
+
+function createWav(pcm) {
+  const header = Buffer.alloc(44);
+  const sampleRate = 24000;
+  const bytesPerSample = 2;
+
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * bytesPerSample, 28);
+  header.writeUInt16LE(bytesPerSample, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+
+  return Buffer.concat([header, pcm]);
+}
+
 function getAI() {
-  if (
-    !process.env.GEMINI_API_KEY ||
-    process.env.GEMINI_API_KEY.includes("PASTE_")
-  ) {
+  if (!hasGeminiApiKey()) {
     const error = new Error("Gemini API key is missing.");
     error.status = 503;
     throw error;
@@ -147,12 +211,151 @@ app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
     app: "Vaniॐ",
-    aiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    aiConfigured: hasGeminiApiKey(),
     accountStorage: process.env.VERCEL
       ? "temporary-json-file"
       : "local-json-file",
     supportedLanguages
   });
+});
+
+app.post("/api/speech", async (req, res, next) => {
+  try {
+    const body = req.body && typeof req.body === "object"
+      ? req.body
+      : {};
+    const text = typeof body.text === "string"
+      ? body.text.trim()
+      : "";
+    const languageCode = typeof body.language === "string"
+      ? body.language
+      : "";
+    const languageName = Object.hasOwn(speechLanguages, languageCode)
+      ? speechLanguages[languageCode]
+      : "";
+
+    if (!text || text.length > MAX_TEXT_LENGTH) {
+      return res.status(400).json({
+        error: `Enter text between 1 and ${MAX_TEXT_LENGTH.toLocaleString()} characters.`
+      });
+    }
+
+    if (!languageName) {
+      return res.status(400).json({
+        error: "Choose a supported speech language."
+      });
+    }
+
+    if (!hasGeminiApiKey()) {
+      return res.status(503).json({
+        error: "Multilingual speech is unavailable because the Gemini API key is not configured."
+      });
+    }
+
+    const pcmChunks = [];
+    for (const textChunk of splitSpeechText(text)) {
+      let apiResponse;
+      try {
+        apiResponse = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/interactions",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": process.env.GEMINI_API_KEY
+            },
+            body: JSON.stringify({
+              model: TTS_MODEL,
+              input: [{
+                type: "user_input",
+                content: [{
+                  type: "text",
+                  text: textChunk,
+                  annotations: [{
+                    type: "speech_metadata",
+                    style: `Read the exact text naturally in ${languageName} (${languageCode}) with clear native pronunciation. Do not translate it.`
+                  }]
+                }]
+              }],
+              response_format: {
+                type: "audio",
+                mime_type: "audio/l16",
+                sample_rate: 24000
+              },
+              generation_config: {
+                speech_config: [{
+                  voice: "Kore"
+                }]
+              }
+            }),
+            signal: AbortSignal.timeout(60000)
+          }
+        );
+      } catch (error) {
+        if (error.name === "TimeoutError" || error.name === "AbortError") {
+          error.status = 504;
+          error.message = "The multilingual TTS request timed out. Please try again.";
+        } else {
+          error.status = 502;
+          error.message = "Could not connect to the multilingual TTS service.";
+        }
+        throw error;
+      }
+
+      let result;
+      try {
+        result = await apiResponse.json();
+      } catch {
+        const error = new Error("The multilingual TTS service returned an invalid response.");
+        error.status = 502;
+        throw error;
+      }
+
+      if (!apiResponse.ok) {
+        const details = result.error && result.error.message;
+        const error = new Error(
+          details
+            ? `Gemini TTS request failed: ${details}`
+            : `Gemini TTS request failed (${apiResponse.status}).`
+        );
+        error.status = 502;
+        throw error;
+      }
+
+      const audioPart = (Array.isArray(result.steps) ? result.steps : [])
+        .filter((step) => step.type === "model_output")
+        .flatMap((step) => Array.isArray(step.content) ? step.content : [])
+        .reverse()
+        .find((part) => part.type === "audio" && typeof part.data === "string");
+
+      if (!audioPart) {
+        const error = new Error(
+          `Gemini TTS returned no audio for ${languageName}. Try another voice or language.`
+        );
+        error.status = 502;
+        throw error;
+      }
+      pcmChunks.push(Buffer.from(audioPart.data, "base64"));
+    }
+
+    const pcm = Buffer.concat(pcmChunks);
+    if (!pcm.length) {
+      const error = new Error(`Gemini TTS returned no audio for ${languageName}.`);
+      error.status = 502;
+      throw error;
+    }
+
+    res
+      .set("Cache-Control", "no-store")
+      .type("audio/wav")
+      .send(createWav(pcm));
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      error.status = 504;
+      error.message = "The multilingual TTS request timed out. Please try again.";
+    }
+    next(error);
+  }
 });
 
 // ========================================

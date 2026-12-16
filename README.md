@@ -1,6 +1,6 @@
 # EasyRead AI — Accessibility & Regional-Language Reader
 
-A beginner-friendly full-stack capstone project. Users can paste article text or upload PDF/TXT documents, simplify content into three reading levels, create summaries and key takeaways, translate the key points into Odia or Hindi, listen with browser text-to-speech, and generate image alt text.
+A beginner-friendly full-stack capstone project. Users can paste article text or upload PDF/TXT documents, simplify content into three reading levels, create summaries and key takeaways, translate the key points into regional languages, listen with language-matched browser voices or Gemini TTS, and generate image alt text.
 
 ## Features
 
@@ -10,8 +10,8 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 - PDF and TXT upload (8 MB limit)
 - Beginner, Intermediate and Advanced reading levels
 - Summary and key takeaways
-- Odia and Hindi translation of the summary/key points
-- Browser text-to-speech narration
+- Hindi, Odia, Sanskrit, Punjabi and Urdu translation of the summary/key points
+- Multilingual text-to-speech with matching browser voices and Gemini TTS fallback
 - AI-generated image alt text (PNG, JPG, WEBP)
 - JSON-file account storage for learning and local development
 - Basic security headers, API rate limit, upload validation
@@ -42,6 +42,7 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
    ```env
    GEMINI_API_KEY=your_api_key
    GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_TTS_MODEL=gemini-3.8-flash-tts
    PORT=5000
    ```
 
@@ -90,7 +91,7 @@ Choose Odia or Hindi and generate again. The summary and key takeaways are trans
 Upload a text-based PDF. Scanned PDFs may not contain extractable text; OCR is not included in this starter version.
 
 ### Test 5 — Audio
-Click Listen. The browser's built-in speech engine reads the simplified English text. Voice availability depends on the browser and operating system. Odia voice support may not be installed on every device.
+Click Listen for the simplified English text, or choose a regional language, analyze again, and click Play Translation. The app uses a matching installed browser voice when available and Gemini TTS when it is not. Gemini TTS requires a working `GEMINI_API_KEY`; model access, language quality, quotas and charges depend on your Google AI Studio account.
 
 ### Test 6 — Alt text
 Upload a PNG, JPG or WEBP image in the Image Accessibility section and click Generate alt text.
@@ -103,6 +104,7 @@ Upload a PNG, JPG or WEBP image in the Image Accessibility section and click Gen
 | POST | `/api/auth/signup` | Create an account in the JSON file |
 | POST | `/api/auth/login` | Verify an account from the JSON file |
 | POST | `/api/analyze` | Article/PDF/TXT simplification, summary, takeaways and translation |
+| POST | `/api/speech` | Generate multilingual TTS audio when a matching browser voice is unavailable |
 | POST | `/api/alt-text` | Image alt-text generation |
 
 ## Project structure
@@ -126,7 +128,7 @@ easyread-ai/
 
 - Local accounts persist in `userdb.local.json`; Vercel account data is temporary and not shared across instances. Existing records in `userdb.json` are not migrated automatically.
 - PDF extraction works for text-based PDFs. Scanned PDFs need OCR.
-- Audio uses browser text-to-speech rather than generated MP3 files. Voice quality and language availability vary by device.
+- Browser voice availability varies by device. When no matching voice exists, the server sends the text to Gemini TTS using the configured Gemini API key; this requires network access and may incur usage charges. Gemini's published TTS language list does not currently list Urdu or Sanskrit, so those languages require a matching local browser voice or a provider/model that supports them. The app reports an error instead of substituting an English voice.
 - AI output can contain mistakes. Check important legal, medical, academic or safety information against the original source.
 - The server limits uploads to 8 MB and requests to 40 per 15 minutes per IP. For a public deployment, add stronger authentication, quotas, monitoring and privacy controls.
 - Never commit `.env` or share your API key. If a key is exposed, revoke it in AI Studio and create a new one.
