@@ -27,7 +27,7 @@ globalThis.fetch = async (url, options) => {
   });
 };
 
-const app = require("../server");
+const app = require("../backend/src/server");
 const localFetch = originalFetch;
 let server;
 let baseUrl;

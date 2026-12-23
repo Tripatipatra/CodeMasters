@@ -36,7 +36,7 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
    ```
 
 5. Create your environment file:
-   - Copy `.env.example` to `.env`.
+   - Copy `env/.env.example` to `env/.env`.
    - Set `GEMINI_API_KEY` to your Google AI Studio key.
 
    ```env
@@ -58,11 +58,26 @@ A beginner-friendly full-stack capstone project. Users can paste article text or
 
 For development with automatic server restart, use `npm run dev`.
 
-Local accounts are stored in the ignored `userdb.local.json` file. The legacy `userdb.json` file is not read or migrated.
+To start both the frontend and backend separately on this machine, use:
+
+```bash
+npm run start:separate
+```
+
+This runs the backend on port `5000` and the frontend on port `3000`, with frontend API requests proxied to the backend.
+
+You can also run them independently:
+
+```bash
+npm run backend
+npm run frontend
+```
+
+Local accounts are stored in the ignored `database/data/userdb.local.json` file. The legacy `database/data/userdb.json` file is not read or migrated.
 
 ## Deploy to Vercel
 
-Vercel detects the exported Express app in `server.js`. Add `GEMINI_API_KEY` in **Project Settings → Environment Variables** for AI features. Vercel uses a temporary JSON file under `/tmp` for accounts.
+Vercel detects the exported Express app in `backend/src/server.js`. Add `GEMINI_API_KEY` in **Project Settings → Environment Variables** for AI features. Vercel uses a temporary JSON file under `/tmp` for accounts.
 
 This filesystem is temporary and isolated to serverless instances. Accounts can disappear after a cold start or redeploy, and signups on different instances may not see each other. This mode is for learning demos only; do not use real accounts or rely on it for persistent user data. Do not commit `.env` or paste secret values into chat. The `/api/health` route reports the AI-key status and account-storage mode.
 
@@ -111,22 +126,36 @@ Upload a PNG, JPG or WEBP image in the Image Accessibility section and click Gen
 
 ```text
 easyread-ai/
-├── public/
-│   ├── auth.js
-│   ├── index.html
-│   ├── styles.css
-│   └── app.js
-├── .env.example
+├── frontend/
+│   ├── public/
+│   │   ├── auth.js
+│   │   ├── app.js
+│   │   ├── index.html
+│   │   ├── login.html
+│   │   └── styles.css
+│   └── server.js
+├── backend/
+│   └── src/
+│       └── server.js
+├── database/
+│   ├── config.js
+│   └── data/
+│       ├── userdb.local.json
+│       └── userdb.json
+├── env/
+│   ├── .env
+│   └── .env.example
+├── scripts/
+│   └── start-separate.js
+├── test/
 ├── .gitignore
 ├── package.json
-├── server.js
-├── userdb.local.json (generated locally, ignored by Git)
 └── README.md
 ```
 
 ## Important limitations / future improvements
 
-- Local accounts persist in `userdb.local.json`; Vercel account data is temporary and not shared across instances. Existing records in `userdb.json` are not migrated automatically.
+- Local accounts persist in `database/data/userdb.local.json`; Vercel account data is temporary and not shared across instances. Existing records in `database/data/userdb.json` are not migrated automatically.
 - PDF extraction works for text-based PDFs. Scanned PDFs need OCR.
 - Browser voice availability varies by device. When no matching voice exists, the server sends the text to Gemini TTS using the configured Gemini API key; this requires network access and may incur usage charges. Gemini's published TTS language list does not currently list Urdu or Sanskrit, so those languages require a matching local browser voice or a provider/model that supports them. The app reports an error instead of substituting an English voice.
 - AI output can contain mistakes. Check important legal, medical, academic or safety information against the original source.
