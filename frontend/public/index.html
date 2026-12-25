@@ -16,6 +16,7 @@
 </head>
 
 <body>
+  <a class="skip-link" href="#dashboard">Skip to main content</a>
   <div class="app-shell">
 
     <!-- SIDEBAR -->
@@ -30,6 +31,7 @@
         <a href="#dashboard" class="nav-link active">▦ <span>Dashboard</span></a>
         <a href="#reader" class="nav-link">◉ <span>Reading Support</span></a>
         <a href="#library" class="nav-link">▤ <span>Reading Library</span></a>
+        <a href="#reading-history" class="nav-link">◷ <span>Analysis History</span></a>
         <a href="#resultsSection" class="nav-link">✦ <span>AI Results</span></a>
         <a href="#image-accessibility" class="nav-link">▧ <span>Image Accessibility</span></a>
       </nav>
@@ -42,15 +44,15 @@
         <div class="profile">
           <div class="profile-avatar">V</div>
           <div>
-            <strong>Vaniॐ Reader</strong>
-            <small>Accessible learning</small>
+            <strong id="profileName">Vaniॐ Reader</strong>
+            <small id="profileEmail">Sign in to save history</small>
           </div>
         </div>
       </div>
     </aside>
 
     <!-- MAIN CONTENT -->
-    <main class="main-area" id="dashboard">
+    <main class="main-area" id="dashboard" tabindex="-1">
 
       <!-- TOP NAVIGATION -->
       <header class="topbar">
@@ -67,6 +69,8 @@
 
         <div class="top-actions">
           <span class="ai-badge">✦ AI Powered</span>
+          <a class="account-link" id="accountLink" href="/">Sign in</a>
+          <button class="account-link hidden" id="logoutBtn" type="button">Sign out</button>
           <span class="top-avatar">V</span>
         </div>
       </header>
@@ -90,13 +94,13 @@
 
       <!-- ACCESSIBILITY QUICK CONTROLS -->
       <section class="accessibility-strip" aria-label="Accessibility controls">
-        <button class="access-chip" id="dyslexiaToggle" type="button"><span class="chip-dot"></span> Dyslexia
+        <button class="access-chip" id="dyslexiaToggle" type="button" aria-pressed="false"><span class="chip-dot"></span> Dyslexia
           Friendly</button>
-        <button class="access-chip" id="contrastToggle" type="button"><span class="chip-dot"></span> High
+        <button class="access-chip" id="contrastToggle" type="button" aria-pressed="false"><span class="chip-dot"></span> High
           Contrast</button>
-        <button class="access-chip" id="largeTextToggle" type="button"><span class="chip-dot"></span> Large
+        <button class="access-chip" id="largeTextToggle" type="button" aria-pressed="false"><span class="chip-dot"></span> Large
           Text</button>
-        <button class="access-chip" id="colorblindToggle" type="button"><span class="chip-dot"></span> Colorblind
+        <button class="access-chip" id="colorblindToggle" type="button" aria-pressed="false"><span class="chip-dot"></span> Colorblind
           Friendly</button>
       </section>
 
@@ -165,6 +169,7 @@
                 <span class="upload-icon">↑</span>
                 <span>
                   <strong>Upload PDF or TXT</strong>
+                  <small>Scanned PDFs are transcribed with Gemini OCR.</small>
                   <small>Maximum file size: 8 MB</small>
                 </span>
                 <span class="browse">Browse</span>
@@ -200,6 +205,32 @@
                 <option value="Urdu">اردو (Urdu)</option>
               </select>
 
+              <div class="reading-accessibility-settings" aria-label="Reading display settings">
+                <label for="fontSizeSetting">
+                  <span>Text size</span>
+                  <output id="fontSizeValue" for="fontSizeSetting">16 px</output>
+                </label>
+                <input id="fontSizeSetting" type="range" min="14" max="24" step="1" value="16">
+
+                <label for="letterSpacingSetting">
+                  <span>Letter spacing</span>
+                  <output id="letterSpacingValue" for="letterSpacingSetting">0.02 em</output>
+                </label>
+                <input id="letterSpacingSetting" type="range" min="0" max="0.12" step="0.01" value="0.02">
+
+                <label for="wordSpacingSetting">
+                  <span>Word spacing</span>
+                  <output id="wordSpacingValue" for="wordSpacingSetting">0.1 em</output>
+                </label>
+                <input id="wordSpacingSetting" type="range" min="0" max="0.5" step="0.05" value="0.1">
+
+                <label for="lineHeightSetting">
+                  <span>Line height</span>
+                  <output id="lineHeightValue" for="lineHeightSetting">1.8</output>
+                </label>
+                <input id="lineHeightSetting" type="range" min="1.4" max="2.4" step="0.1" value="1.8">
+              </div>
+
               <div class="insight-card">
                 <span>✦</span>
                 <div>
@@ -210,7 +241,7 @@
 
               <div class="privacy-note">
                 <span>◇</span>
-                <p>Your content is processed to generate results. This demo does not save documents to a database.</p>
+                <p>When you are signed in, extracted text and analysis results are saved to your MongoDB history. Uploaded files are processed in memory.</p>
               </div>
 
               <button class="primary-btn" id="analyzeBtn" type="button">
@@ -272,16 +303,43 @@
         </div>
       </section>
 
+      <!-- SAVED ANALYSIS HISTORY -->
+      <section class="history-section" id="reading-history">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">02 / YOUR SAVED WORK</p>
+            <h2>Analysis history</h2>
+            <p class="section-description">Reopen or delete analyses saved to your account.</p>
+          </div>
+        </div>
+        <div class="panel history-panel">
+          <p class="history-status" id="historyStatus" role="status" aria-live="polite">
+            Sign in to save and view your analysis history.
+          </p>
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </section>
+
       <!-- AI RESULTS -->
       <section class="results-section hidden" id="resultsSection">
         <div class="section-heading">
           <div>
-            <p class="section-kicker">02 / PERSONALIZED AI OUTPUT</p>
+            <p class="section-kicker">03 / PERSONALIZED AI OUTPUT</p>
             <h2 id="resultTitle">Your content, made clearer</h2>
             <p class="section-description">Explore simplified content, summaries and important insights.</p>
           </div>
           <span class="live-label">✦ AI GENERATED</span>
         </div>
+        <p class="source-language" id="sourceLanguageLabel" role="status"></p>
+        <div class="result-export-actions">
+          <button class="secondary-btn" id="downloadTxtBtn" type="button">Download TXT</button>
+          <button class="secondary-btn" id="printPdfBtn" type="button">Print / Save PDF</button>
+        </div>
+        <p class="history-notice" id="historyNotice" role="status" aria-live="polite"></p>
+        <details class="original-comparison" id="originalComparison">
+          <summary>Compare with original text</summary>
+          <p id="originalText" dir="auto"></p>
+        </details>
 
         <div class="result-grid">
           <article class="panel result-card main-result">
@@ -359,7 +417,7 @@
       <section class="alt-section" id="image-accessibility">
         <div class="section-heading">
           <div>
-            <p class="section-kicker">03 / VISUAL ACCESSIBILITY</p>
+            <p class="section-kicker">04 / VISUAL ACCESSIBILITY</p>
             <h2>Give every image a voice</h2>
             <p class="section-description">Create meaningful image descriptions for screen-reader users.</p>
           </div>

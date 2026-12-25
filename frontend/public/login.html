@@ -2,7 +2,7 @@
 <html>
 
 <head>
-    <title>Vaani - Login</title>
+    <title>Vaniॐ - Login</title>
     <style>
         body {
             font-family: Arial;
@@ -50,12 +50,12 @@
 
 <body>
     <div class="box">
-        <h2>🎙️ Vaani</h2>
+        <h2>Vaniॐ</h2>
         <h3 id="title">Login</h3>
-        <input id="name" placeholder="Full Name" style="display:none">
-        <input id="email" type="email" placeholder="Email">
-        <input id="password" type="password" placeholder="Password">
-        <button onclick="submitForm()">Login</button>
+        <input id="name" placeholder="Full Name" autocomplete="name" style="display:none">
+        <input id="email" type="email" placeholder="Email" autocomplete="email">
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+        <button type="button" onclick="submitForm()">Login</button>
         <p><a onclick="toggleForm()">Don't have account? Signup</a></p>
         <p id="msg" style="color:red"></p>
     </div>

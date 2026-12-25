@@ -9,14 +9,31 @@ const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const pdfParse = require("pdf-parse");
 const { GoogleGenAI } = require("@google/genai");
-const databaseConfig = require(path.resolve(__dirname, "..", "..", "database", "config"));
 
 require("dotenv").config({
   path: path.resolve(__dirname, "..", "..", "env", ".env")
 });
 
+const databaseConfig = require(path.resolve(__dirname, "..", "..", "database", "config"));
+const analysisHistory = require(path.resolve(
+  __dirname,
+  "..",
+  "..",
+  "database",
+  "models",
+  "analysis-history"
+));
+const {
+  getSessionUser,
+  assertSessionAvailable,
+  setSessionCookie,
+  clearSessionCookie,
+  requireAuthentication
+} = require("./session-auth");
+
 const app = express();
 const scryptAsync = promisify(scrypt);
+app.locals.analysisHistory = analysisHistory;
 
 const PORT = process.env.PORT || 5000;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -24,9 +41,11 @@ const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
 const MAX_TEXT_LENGTH = 30000;
 
 const publicDir = path.resolve(__dirname, "..", "..", "frontend", "public");
-const userDbFile = process.env.VERCEL
-  ? path.join(os.tmpdir(), "codemasters-userdb.json")
-  : databaseConfig.localUserDbFile;
+const userDbFile = process.env.VANI_USER_DB_FILE || (
+  process.env.VERCEL
+    ? path.join(os.tmpdir(), "codemasters-userdb.json")
+    : databaseConfig.localUserDbFile
+);
 let userDbQueue = Promise.resolve();
 
 async function readUsers() {
@@ -183,10 +202,42 @@ function getAI() {
   });
 }
 
+app.locals.generateAIContent = (request) =>
+  getAI().models.generateContent(request);
+app.locals.parsePdf = pdfParse;
+
 function cleanText(value) {
   return typeof value === "string"
     ? value.trim().slice(0, MAX_TEXT_LENGTH)
     : "";
+}
+
+async function extractPdfText(buffer) {
+  const parsed = await app.locals.parsePdf(buffer);
+  const extractedText = cleanText(parsed.text);
+  if (extractedText.length >= 20) {
+    return extractedText;
+  }
+
+  const response = await app.locals.generateAIContent({
+    model: MODEL,
+    contents: [
+      {
+        inlineData: {
+          mimeType: "application/pdf",
+          data: buffer.toString("base64")
+        }
+      },
+      `Read this scanned PDF and transcribe all legible text in its original language.
+Preserve page order and paragraph breaks. Do not summarize, translate or invent missing text.
+Return only the extracted text.`
+    ],
+    config: {
+      temperature: 0
+    }
+  });
+
+  return cleanText(response.text || "");
 }
 
 function parseJsonFromModel(text) {
@@ -217,6 +268,10 @@ app.get("/api/health", (req, res) => {
     accountStorage: process.env.VERCEL
       ? "temporary-json-file"
       : "local-json-file",
+    historyStorage: typeof process.env.MONGODB_URI === "string" &&
+      process.env.MONGODB_URI.trim()
+      ? "mongodb"
+      : "unconfigured",
     supportedLanguages
   });
 });
@@ -403,6 +458,8 @@ app.post("/api/auth/signup", async (req, res, next) => {
       });
     }
 
+    assertSessionAvailable();
+
     const salt = randomBytes(16).toString("hex");
     const passwordHash = await scryptAsync(password, salt, 64);
     const created = await runUserStore(async (users) => {
@@ -429,6 +486,7 @@ app.post("/api/auth/signup", async (req, res, next) => {
       });
     }
 
+    setSessionCookie(res, { email, name });
     res.status(201).json({
       success: true,
       message: "Signup successful."
@@ -456,6 +514,8 @@ app.post("/api/auth/login", async (req, res, next) => {
         message: "Incorrect email or password. Sign up first if you are new."
       });
     }
+
+    assertSessionAvailable();
 
     const user = await runUserStore((users) =>
       users.find((record) => record && record.email === email)
@@ -488,10 +548,87 @@ app.post("/api/auth/login", async (req, res, next) => {
       });
     }
 
+    setSessionCookie(res, { email: user.email, name: user.name });
     res.json({
       success: true,
       message: `Welcome back, ${user.name}.`
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/auth/me", (req, res) => {
+  const user = getSessionUser(req);
+  res.json({ user });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
+});
+
+app.get("/api/history", requireAuthentication, async (req, res, next) => {
+  try {
+    const records = await app.locals.analysisHistory.listForUser(
+      req.authenticatedUser.email
+    );
+    res.json({
+      items: records.map((record) => ({
+        id: String(record._id),
+        title: record.result.title,
+        readingLevel: record.readingLevel,
+        translationLanguage: record.translationLanguage,
+        createdAt: record.createdAt
+      }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/history/:id", requireAuthentication, async (req, res, next) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+    return res.status(400).json({ error: "Invalid history record ID." });
+  }
+
+  try {
+    const record = await app.locals.analysisHistory.findForUser(
+      req.params.id,
+      req.authenticatedUser.email
+    );
+    if (!record) {
+      return res.status(404).json({ error: "Analysis history item not found." });
+    }
+
+    res.json({
+      id: String(record._id),
+      sourceText: record.sourceText,
+      readingLevel: record.readingLevel,
+      translationLanguage: record.translationLanguage,
+      createdAt: record.createdAt,
+      ...record.result
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete("/api/history/:id", requireAuthentication, async (req, res, next) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+    return res.status(400).json({ error: "Invalid history record ID." });
+  }
+
+  try {
+    const deleted = await app.locals.analysisHistory.deleteForUser(
+      req.params.id,
+      req.authenticatedUser.email
+    );
+    if (!deleted) {
+      return res.status(404).json({ error: "Analysis history item not found." });
+    }
+
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
@@ -555,8 +692,7 @@ app.post(
       // Read uploaded files
       if (req.file) {
         if (req.file.mimetype === "application/pdf") {
-          const parsed = await pdfParse(req.file.buffer);
-          articleText = cleanText(parsed.text);
+          articleText = await extractPdfText(req.file.buffer);
         } else if (req.file.mimetype === "text/plain") {
           articleText = cleanText(
             req.file.buffer.toString("utf8")
@@ -575,12 +711,14 @@ app.post(
       }
 
       const translationInstruction = language === "none"
-        ? "Write the summary and key takeaways in English."
-        : `Translate the summary and key takeaways into ${language}.`;
+        ? "Set the translation field to an English translation of the summary and key takeaways."
+        : `Set the translation field to a ${language} translation of the summary and key takeaways.`;
 
       const prompt = `
 You are Vaniॐ, an AI accessibility reading assistant.
 
+First identify the dominant source language. Report it as one of: English, Hindi, Odia, Sanskrit, Punjabi, Urdu, Other.
+When the source is in English, Hindi, Odia, Sanskrit, Punjabi or Urdu, write the simplified text, summary and key takeaways in that same language. For any other source language, write them in English.
 Simplify the source accurately at the ${readingLevel} reading level.
 
 Do not invent facts.
@@ -598,6 +736,7 @@ Return valid JSON only:
 
 {
   "title": "Short title",
+  "sourceLanguage": "Detected language",
   "simplifiedText": "Simplified content",
   "summary": "Short summary",
   "keyTakeaways": [
@@ -612,9 +751,7 @@ SOURCE CONTENT:
 ${articleText}
 `;
 
-      const ai = getAI();
-
-      const response = await ai.models.generateContent({
+      const response = await app.locals.generateAIContent({
         model: MODEL,
         contents: prompt,
         config: {
@@ -628,10 +765,22 @@ ${articleText}
         throw new Error("The AI response was incomplete.");
       }
 
-      res.json({
+      const analysisResult = {
         title: String(
           result.title || "Your Easy Read"
         ).slice(0, 180),
+
+        sourceLanguage: [
+          "English",
+          "Hindi",
+          "Odia",
+          "Sanskrit",
+          "Punjabi",
+          "Urdu",
+          "Other"
+        ].includes(result.sourceLanguage)
+          ? result.sourceLanguage
+          : "Other",
 
         simplifiedText: String(result.simplifiedText),
 
@@ -642,6 +791,38 @@ ${articleText}
           : [],
 
         translation: String(result.translation || "")
+      };
+
+      const sessionUser = getSessionUser(req);
+      let historyId = null;
+      if (sessionUser) {
+        try {
+          const record = await app.locals.analysisHistory.createForUser(
+            sessionUser.email,
+            {
+              sourceText: articleText,
+              readingLevel,
+              translationLanguage: language,
+              result: analysisResult
+            }
+          );
+          historyId = String(record._id);
+        } catch (error) {
+          console.error("Could not save analysis history:", error);
+          return res.status(503).json({
+            error: "Analysis completed, but could not be saved to history. Check your MongoDB configuration.",
+            analysisResult,
+            sourceText: articleText,
+            historySaved: false
+          });
+        }
+      }
+
+      res.json({
+        ...analysisResult,
+        sourceText: articleText,
+        historySaved: Boolean(historyId),
+        historyId
       });
 
     } catch (error) {
